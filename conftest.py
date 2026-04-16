@@ -193,6 +193,20 @@ def _p(path: str) -> str:
     prefix = os.getenv("API_PREFIX", "HRMBackendTest").strip("/")
     return f"/{prefix}/{path.lstrip('/')}"
 
+# Use env creds, fallback to superadmin if missing
+
+def _clean_env_value(val: Optional[str]) -> Optional[str]:
+    if not val:
+        return None
+    s = val.strip()
+    if not s or re.match(r"^<.*>$", s):
+        return None
+    return s
+
+
+def _resolve_credential(primary_env: str, fallback_env: str) -> Optional[str]:
+    return _clean_env_value(os.getenv(primary_env)) or _clean_env_value(os.getenv(fallback_env))
+
 # ---------- Playwright bootstrap (no plugin required) ----------
 
 @pytest.fixture(scope="session")
@@ -248,7 +262,9 @@ def _auth_ctx(playwright: Playwright, base_url: str, email_env: str, pass_env: s
     timeout_ms = int(os.getenv("API_TIMEOUT_MS", "30000"))
     bootstrap = playwright.request.new_context(base_url=base_url, timeout=timeout_ms, ignore_https_errors=True)
     login_path = _p("api/auth/signin")
-    token = _signin(bootstrap, login_path, os.getenv(email_env), os.getenv(pass_env))
+    email = _resolve_credential(email_env, "SUPERADMIN_USER")
+    password = _resolve_credential(pass_env, "SUPERADMIN_PASS")
+    token = _signin(bootstrap, login_path, email, password)
     bootstrap.dispose()
     return playwright.request.new_context(
         base_url=base_url,
